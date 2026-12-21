@@ -23,6 +23,15 @@ clang --config=nds-arm9.cfg -std=gnu23 -O2 hello.c -o hello.elf
 python3 armv5te-nds/share/nds-sdk/ndspack.py hello.elf -o hello.nds -t HELLO
 ```
 
+To start a CMake project, use the [CMake template](https://github.com/clang-retro/cmake-template):
+
+```sh
+cmake -B build -DCLANG_RETRO_TARGET=nds-arm9
+cmake --build build
+```
+
+Refer to [Start a CMake project](docs/cmake.md).
+
 ## Documentation
 
 - [Using the SDK](docs/using.md)

@@ -21,6 +21,7 @@ extra:
 
 nav:
   - "Home": index.md
+  - "Start a CMake project": cmake.md
   - "Using the SDK": using.md
   - "Memory and sections": memory.md
   - "Making a ROM": rom.md
