@@ -1,0 +1,102 @@
+# Check the SDK: the syntax of the scripts, and a build of the sysroots
+# with the tests in DeSmuME.
+#
+# The workflow runs for each pull request and each push to main. A change
+# to the documentation only does not start it.
+name: check
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['CONTRIBUTING.md', 'README.md', 'docs/**', '.docs/**', 'mkdocs.yml', '.github/workflows/docs.yml', '.github/workflows/auto-assign.yml', 'LICENSE*']
+  pull_request:
+    paths-ignore: ['CONTRIBUTING.md', 'README.md', 'docs/**', '.docs/**', 'mkdocs.yml', '.github/workflows/docs.yml', '.github/workflows/auto-assign.yml', 'LICENSE*']
+  workflow_dispatch:
+    inputs:
+      picolibc_ref:
+        description: 'The clang-retro/picolibc branch or tag to build'
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PICOLIBC_REF: ${{ inputs.picolibc_ref || 'main' }}
+
+jobs:
+  # Fast checks that need no toolchain.
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Shell syntax
+        run: |
+          for f in build-sysroot.sh build-libcxx.sh tests/run-tests.sh tools/get-blocksds.sh; do
+            sh -n "$f"
+          done
+      - name: Python syntax
+        run: python3 -m py_compile tools/*.py tests/*.py
+      - name: nds-run compiles without warnings
+        run: cc -O2 -Wall -Wextra -Werror -fsyntax-only tools/nds-run.c
+      - name: No Nintendo logo in the repository
+        run: |
+          # The logo starts with these bytes; the SDK must never have it.
+          ! grep -rlP '\x24\xFF\xAE\x51\x69\x9A' --exclude-dir=.git .
+
+  # Build the sysroots with the nightly toolchain and run the tests in
+  # DeSmuME.
+  test:
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install meson, ninja, CMake, Pillow and DeSmuME
+        run: |
+          pip install meson ninja 'cmake>=3.31' pillow
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libretro-desmume zlib1g-dev
+      - name: Install the clang-retro toolchain
+        run: |
+          curl -fsSL https://clang-retro.github.io/install.sh | sh -s -- -p "$HOME/cr" atari
+          echo "$HOME/cr/bin" >> "$GITHUB_PATH"
+      - name: Get picolibc, the LLVM runtimes and BlocksDS
+        run: |
+          git clone --depth 1 --branch "$PICOLIBC_REF" https://github.com/clang-retro/picolibc "$RUNNER_TEMP/picolibc"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/clang-retro/llvm "$RUNNER_TEMP/llvm"
+          git -C "$RUNNER_TEMP/llvm" sparse-checkout set compiler-rt cmake llvm/cmake \
+            llvm/utils/llvm-lit runtimes libcxx libcxxabi libunwind libc third-party/benchmark
+          sh tools/get-blocksds.sh "$RUNNER_TEMP/blocksds"
+      - name: Build the sysroots
+        run: |
+          BIN="$HOME/cr/bin" LLVM_SRC="$RUNNER_TEMP/llvm" PICOLIBC_SRC="$RUNNER_TEMP/picolibc" \
+            LIBNDS_SRC="$RUNNER_TEMP/blocksds/libnds" BLOCKSDS_SRC="$RUNNER_TEMP/blocksds/sdk" \
+            WORK="$RUNNER_TEMP/build" ./build-sysroot.sh "$HOME/cr"
+          BIN="$HOME/cr/bin" LLVM_SRC="$RUNNER_TEMP/llvm" \
+            WORK="$RUNNER_TEMP/build-cxx" ./build-libcxx.sh "$HOME/cr/armv5te-nds"
+          cp cfg/nds-arm9.cfg cfg/nds-arm7.cfg "$HOME/cr/bin/"
+      - name: Build nds-run
+        run: cc -O2 -Wall -Werror tools/nds-run.c -o "$RUNNER_TEMP/nds-run" -ldl -lz
+      - name: Run the tests
+        run: |
+          CC="$HOME/cr/bin/clang" NDS_RUN="$RUNNER_TEMP/nds-run" \
+            sh tests/run-tests.sh "$RUNNER_TEMP/tests-out"
+      - name: Keep the ROMs and the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-out
+          path: |
+            ${{ runner.temp }}/tests-out/*.nds
+            ${{ runner.temp }}/tests-out/*.png
+            ${{ runner.temp }}/tests-out/*.log
+          if-no-files-found: ignore

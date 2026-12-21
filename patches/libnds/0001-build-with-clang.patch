@@ -1,0 +1,114 @@
+diff --git a/include/nds/asminc.h b/include/nds/asminc.h
+index 19a9363..15e9a7c 100644
+--- a/include/nds/asminc.h
++++ b/include/nds/asminc.h
+@@ -16,19 +16,19 @@
+     .global \name
+     .type \name, %function
+ 
+-    .if \arch == thumb
++    .ifc rch,thumb
+         .balign         2
+         .thumb
+         .thumb_func
+-    .elseif \arch == arm
++    .endif
++    .ifc rch,arm
+         .balign         4
+         .arm
+-    .elseif \arch == unset
++    .endif
++    .ifc rch,unset
+         // If the architecture it isn't specified, don't set it in this macro.
+         // Set the aligment to the one that will work in all cases.
+         .balign         4
+-    .else
+-        .error "Unknown architecture"
+     .endif
+ \name:
+ .endm
+@@ -40,19 +40,19 @@
+     .global \name
+     .type \name, %function
+ 
+-    .if \arch == thumb
++    .ifc rch,thumb
+         .balign         2
+         .thumb
+         .thumb_func
+-    .elseif \arch == arm
++    .endif
++    .ifc rch,arm
+         .balign         4
+         .arm
+-    .elseif \arch == unset
++    .endif
++    .ifc rch,unset
+         // If the architecture it isn't specified, don't set it in this macro.
+         // Set the aligment to the one that will work in all cases.
+         .balign         4
+-    .else
+-        .error "Unknown architecture"
+     .endif
+ \name:
+ .endm
+diff --git a/include/sys/dirent.h b/include/sys/dirent.h
+index 53c9086..7041a38 100644
+--- a/include/sys/dirent.h
++++ b/include/sys/dirent.h
+@@ -10,11 +10,38 @@ extern "C" {
+ #endif
+ 
+ #include <sys/types.h>
++#include <limits.h>
+ 
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wpedantic"
+-#include_next <sys/dirent.h>
+-#pragma GCC diagnostic pop
++// The directory types of the C library are defined here, and not taken
++// from the C library with #include_next: the DIR structure of some
++// picolibc versions holds a buffer for getdents(), which libnds does not
++// use. The guard of the picolibc header stops a second definition.
++#define _SYS_DIRENT_H_
++
++#ifndef NAME_MAX
++#define NAME_MAX 255
++#endif
++
++struct dirent
++{
++    ino_t d_ino;
++    off_t d_off;
++    unsigned short d_reclen;
++    unsigned char d_type;
++    char d_name[NAME_MAX + 1];
++};
++
++typedef struct __dirstream DIR;
++
++#define DT_UNKNOWN 0
++#define DT_FIFO    1
++#define DT_CHR     2
++#define DT_DIR     4
++#define DT_BLK     6
++#define DT_REG     8
++#define DT_LNK     10
++#define DT_SOCK    12
++#define DT_WHT     14
+ 
+ #define MAXNAMLEN NAME_MAX
+ 
+diff --git a/source/arm9/system/mpu_setup.s b/source/arm9/system/mpu_setup.s
+index b9c39e4..12fbf91 100644
+--- a/source/arm9/system/mpu_setup.s
++++ b/source/arm9/system/mpu_setup.s
+@@ -93,7 +93,7 @@
+ // This macro sets the zero flag to 1 when running on a DSi; otherwise 0.
+ .macro DETECT_DSI reg1, reg2
+     // Read SCFG_A9ROM and SCFG_EXT9
+-    ldr     \reg1, =#0x4004000
++    ldr     \reg1, =0x4004000
+     ldr     \reg2, [\reg1, #8]
+     ldr     \reg1, [\reg1]
+ 

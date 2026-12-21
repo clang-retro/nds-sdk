@@ -1,0 +1,8 @@
+# The API reference of the documentation site (api/), run by .docs/hooks.py
+# from the repository's root after `mkdocs build`.
+@INCLUDE               = .docs/Doxyfile.base
+PROJECT_NAME           = "DS SDK"
+PROJECT_BRIEF          = "The SDK additions to libnds (ndslog.h)"
+INPUT                  = include
+FILE_PATTERNS          = *.h
+OPTIMIZE_OUTPUT_FOR_C  = YES

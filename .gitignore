@@ -1,0 +1,11 @@
+# Never commit Nintendo files: the BIOS, the firmware, the logo, or ROMs
+# of games. They cannot be redistributed.
+*.bin
+*.nds
+*.sav
+*.elf
+/build-nds/
+/build-nds-cxx/
+/tests-out/
+__pycache__/
+/site/
