@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# Meson cross file: picolibc for the Nintendo DS ARM9 (ARM946E-S, ARMv5TE), Thumb code.
+[binaries]
+c = ['clang', '--target=armv5te-none-eabi', '-mcpu=arm946e-s', '-mthumb', '-mfloat-abi=soft', '-nostdlib']
+cpp = ['clang++', '--target=armv5te-none-eabi', '-mcpu=arm946e-s', '-mthumb', '-mfloat-abi=soft', '-nostdlib']
+ar = 'llvm-ar'
+as = 'clang'
+nm = 'llvm-nm'
+strip = 'llvm-strip'
+
+[host_machine]
+system = 'none'
+cpu_family = 'arm'
+cpu = 'arm946e-s'
+endian = 'little'
+
+[properties]
+c_args = ['-ffunction-sections', '-fdata-sections', '-Wno-unsupported-floating-point-opt']
+c_link_args = ['-fuse-ld=lld', '-Wno-unused-command-line-argument']
+skip_sanity_check = true

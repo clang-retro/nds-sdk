@@ -1,0 +1,252 @@
+diff --git a/sys/crts/ds_arm7.ld b/sys/crts/ds_arm7.ld
+index f8836b6..7258e6e 100644
+--- a/sys/crts/ds_arm7.ld
++++ b/sys/crts/ds_arm7.ld
+@@ -34,6 +34,8 @@ PROVIDE(__irq_user_stack_size = 2048);
+ ASSERT((__irq_user_stack_size & 3) == 0, "__irq_user_stack_size must be a multiple of 4");
+ 
+ PHDRS {
++    /* The template of the thread-local data, for the TLS offsets of lld. */
++    tls   PT_TLS;
+     crt0  PT_LOAD FLAGS(7);
+     arm7  PT_LOAD FLAGS(7);
+     arm7i PT_LOAD FLAGS(0x100007); /* (DSi flag for ndstool | 7) */
+@@ -81,7 +83,7 @@ SECTIONS
+         __arm7i_end__ = .;
+     } >twl_iwram AT>twl_ewram :arm7i
+ 
+-    .twl_bss ALIGN(4) (NOLOAD) :
++    .twl_bss (NOLOAD) :
+     {
+         __twl_bss_start__ = .;
+         *(.twl_bss .twl_bss.*)
+@@ -94,7 +96,7 @@ SECTIONS
+         __twl_bss_end__ = .;
+     } >twl_iwram :NONE
+ 
+-    .twl_noinit ALIGN(4) (NOLOAD):
++    .twl_noinit (NOLOAD):
+     {
+         __twl_noinit_start__ = ABSOLUTE(.);
+         *(.twl_noinit .twl_noinit.*)
+@@ -225,7 +227,7 @@ SECTIONS
+     } >iwram AT>ewram
+     .got            : { *(.got.plt) *(.got) } >iwram AT>ewram
+ 
+-    .data ALIGN(4) : 	{
++    .data : 	{
+         __data_start = ABSOLUTE(.);
+         *(.data)
+         *(.data.*)
+@@ -234,29 +236,29 @@ SECTIONS
+         . = ALIGN(4);
+     } >iwram AT>ewram
+ 
+-    .tdata ALIGN(4) :
++    .tdata :
+     {
+         __tdata_start = ABSOLUTE(.);
+         *(.tdata .tdata.* .gnu.linkonce.td.*)
+         . = ALIGN(4);    /* REQUIRED. LD is flaky without it. */
+         __tdata_end = ABSOLUTE(.);
+         __data_end = . ;
+-    } >iwram AT>ewram
++    } >iwram AT>ewram :arm7 :tls
+ 
+     __tdata_size = __tdata_end - __tdata_start ;
+ 
+-    .tbss ALIGN(4) (NOLOAD) :
++    .tbss (NOLOAD) :
+     {
+          __tbss_start = ABSOLUTE(.);
+         *(.tbss .tbss.* .gnu.linkonce.tb.*)
+         *(.tcommon)
+         . = ALIGN(4);    /* REQUIRED. LD is flaky without it. */
+          __tbss_end = ABSOLUTE(.);
+-    } >iwram AT>ewram
++    } >iwram AT>ewram :arm7 :tls
+ 
+     __tbss_size = __tbss_end - __tbss_start ;
+ 
+-    .bss ALIGN(4) (NOLOAD) :
++    .bss (NOLOAD) :
+     {
+         __arm7_end__ = .;
+         __bss_start = ABSOLUTE(.);
+@@ -267,7 +269,7 @@ SECTIONS
+         *(COMMON)
+         . = ALIGN(4);
+         __bss_end__ = ABSOLUTE(.);
+-    } >iwram
++    } >iwram :arm7
+ 
+     .noinit (NOLOAD):
+     {
+@@ -278,7 +280,7 @@ SECTIONS
+     } >iwram
+ 
+     /* Space reserved for the thread local storage of main() */
+-    .tls ALIGN(4) (NOLOAD) :
++    .tls (NOLOAD) :
+     {
+         __tls_start = ABSOLUTE(.);
+         . = . + __tdata_size + __tbss_size;
+@@ -288,7 +290,7 @@ SECTIONS
+ 
+     __tls_size = __tls_end - __tls_start;
+ 
+-    .tls_extra_threads ALIGN(4) (NOLOAD) :
++    .tls_extra_threads (NOLOAD) :
+     {
+         __tls_sleep_start = ABSOLUTE(.);
+         . = . + __tls_size;
+diff --git a/sys/crts/ds_arm7_crt0.s b/sys/crts/ds_arm7_crt0.s
+index a11c856..2278d95 100644
+--- a/sys/crts/ds_arm7_crt0.s
++++ b/sys/crts/ds_arm7_crt0.s
+@@ -22,7 +22,7 @@ _start:
+ 
+     mov     r0, #0x1B       // Switch to Undefined Mode
+     msr     cpsr, r0
+-    ldr     lr, =#0xEFCDAB98   // Set a known value to make debugging easier
++    ldr     lr, =0xEFCDAB98   // Set a known value to make debugging easier
+     ldr     sp, =__sp_irq_user // Set stack used for IRQ user handlers
+ 
+     mov     r0, #0x13       // Switch to SVC Mode
+diff --git a/sys/crts/ds_arm9.ld b/sys/crts/ds_arm9.ld
+index bfeda35..f8d666a 100644
+--- a/sys/crts/ds_arm9.ld
++++ b/sys/crts/ds_arm9.ld
+@@ -58,6 +58,8 @@ __sp_usr	=	__dtcm_data_start;
+ __dldi_log2_size = LOG2CEIL(__dldi_size + 1) - 1;
+ 
+ PHDRS {
++    /* The template of the thread-local data, for the TLS offsets of lld. */
++    tls   PT_TLS;
+     main    PT_LOAD FLAGS(7);
+     dtcm    PT_LOAD FLAGS(7);
+     itcm    PT_LOAD FLAGS(7);
+@@ -208,7 +210,7 @@ SECTIONS
+     } >ewram :main = 0xff
+     .got            : { *(.got.plt) *(.got) *(.rel.got) } >ewram :main = 0
+ 
+-    .ewram ALIGN(4) :
++    .ewram :
+     {
+         __ewram_start = ABSOLUTE(.);
+         *(.ewram)
+@@ -216,7 +218,7 @@ SECTIONS
+         . = ALIGN(4);   /* REQUIRED. LD is flaky without it. */
+     } >ewram :main = 0xff
+ 
+-    .data ALIGN(4) :
++    .data :
+     {
+         __data_start = ABSOLUTE(.);
+         *(EXCLUDE_FILE(*.twl*) .data)
+@@ -226,25 +228,25 @@ SECTIONS
+         . = ALIGN(4);
+     } >ewram :main = 0xff
+ 
+-    .tdata ALIGN(4) :
++    .tdata :
+     {
+         __tdata_start = ABSOLUTE(.);
+         *(.tdata .tdata.* .gnu.linkonce.td.*)
+         . = ALIGN(4);    /* REQUIRED. LD is flaky without it. */
+         __tdata_end = ABSOLUTE(.);
+         __data_end = . ;
+-    } >ewram :main = 0xff
++    } >ewram :main :tls = 0xff
+ 
+     __tdata_size = __tdata_end - __tdata_start ;
+ 
+-    .tbss ALIGN(4) :
++    .tbss :
+     {
+          __tbss_start = ABSOLUTE(.);
+         *(.tbss .tbss.* .gnu.linkonce.tb.*)
+         *(.tcommon)
+         . = ALIGN(4);    /* REQUIRED. LD is flaky without it. */
+          __tbss_end = ABSOLUTE(.);
+-    } >ewram :main = 0
++    } >ewram :main :tls = 0
+ 
+     __tbss_size = __tbss_end - __tbss_start ;
+ 
+@@ -274,7 +276,7 @@ SECTIONS
+         __itcm_end = ABSOLUTE(.);
+     } >itcm AT>ewram :itcm = 0xff
+ 
+-    .sbss __dtcm_end (NOLOAD): 
++    .sbss ALIGN(__dtcm_end, 8) (NOLOAD): 
+     {
+         __sbss_start = ABSOLUTE(.);
+         __sbss_start__ = ABSOLUTE(.);
+@@ -284,7 +286,7 @@ SECTIONS
+         __sbss_end = ABSOLUTE(.);
+     } >dtcm :NONE
+ 
+-    .bss __bss_vma (NOLOAD): 
++    .bss ALIGN(__bss_vma, 32) (NOLOAD): 
+     {
+         __bss_start = ABSOLUTE(.);
+         __bss_start__ = ABSOLUTE(.);
+@@ -307,7 +309,7 @@ SECTIONS
+     } >ewram :NONE
+ 
+     /* Space reserved for the thread local storage of main() */
+-    .tls ALIGN(4) (NOLOAD) :
++    .tls (NOLOAD) :
+     {
+         __tls_start = ABSOLUTE(.);
+         . = . + __tdata_size + __tbss_size;
+@@ -317,7 +319,7 @@ SECTIONS
+ 
+     __tls_size = __tls_end - __tls_start ;
+ 
+-    .tls_extra_threads ALIGN(4) (NOLOAD) :
++    .tls_extra_threads (NOLOAD) :
+     {
+         __tls_sleep_start = ABSOLUTE(.);
+         . = . + __tls_size;
+@@ -349,7 +351,7 @@ SECTIONS
+         *.twl*(.gnu.linkonce.d*)
+         . = ALIGN(4);
+         __arm9i_end__ = ABSOLUTE(.);
+-    } :twl
++    } >ewram :twl
+ 
+     .twl_bss __arm9i_end__ (NOLOAD):
+     {
+@@ -362,7 +364,7 @@ SECTIONS
+         *.twl*(COMMON)
+         . = ALIGN(4);
+         __twl_bss_end__ = ABSOLUTE(.);
+-    } :NONE
++    } >ewram :NONE
+ 
+     .twl_noinit __twl_bss_end__ (NOLOAD):
+     {
+@@ -375,7 +377,7 @@ SECTIONS
+         . = ALIGN(4);
+         __twl_noinit_end__ = ABSOLUTE(.);
+         __twl_end__ = ABSOLUTE(.);
+-    } :NONE
++    } >ewram :NONE
+ 
+     HIDDEN(__itcm_size = __itcm_end - __itcm_start);
+     HIDDEN(__dtcm_size = __dtcm_end - __dtcm_data_start);
+diff --git a/sys/crts/ds_arm9_crt0.s b/sys/crts/ds_arm9_crt0.s
+index d9459b1..14b5dc1 100644
+--- a/sys/crts/ds_arm9_crt0.s
++++ b/sys/crts/ds_arm9_crt0.s
+@@ -46,7 +46,7 @@ _start:
+ 
+     mov     r0, #0x1B       // Switch to Undefined Mode
+     msr     cpsr, r0
+-    ldr     lr, =#0xEFCDAB98   // Set a known value to make debugging easier
++    ldr     lr, =0xEFCDAB98   // Set a known value to make debugging easier
+     ldr     sp, =__sp_irq_user // Set stack used for IRQ user handlers
+ 
+     mov     r0, #0x13       // Switch to SVC Mode
