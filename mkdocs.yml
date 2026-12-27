@@ -21,6 +21,7 @@ extra:
 
 nav:
   - "Home": index.md
+  - "Quick start": quick-start.md
   - "Start a CMake project": cmake.md
   - "Using the SDK": using.md
   - "Memory and sections": memory.md
